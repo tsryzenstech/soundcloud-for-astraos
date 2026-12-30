@@ -1,0 +1,54 @@
+// The way to SoundCloud: a small program beside the app (bin/engine.py) that is asked and answers.
+var engine = none
+var asks = [:]
+var nth = 0
+var falls = []
+var leaving = false
+var spared = false
+state broken = ""
+
+func begin_() {
+    try app.program("yt-dlp"); let p = try app.program("engine.py")
+    if p == none { broken = "This app does not run on this kind of computer"; return }
+    // (up to astraOS 27.1.2 "Now playing" writes over the first three functions that an app has given away: these are for it)
+    if not spared { spared = true; for i in 0..2 { try process.start(["true"], onEnd: { c in none }) { s in none } } }
+    try { engine = process.start(["python3", p, app.lang], onEnd: { c in ended(c) }) { s in hear(s) } } catch e { broken = str(e) }
+}
+func ended(c) {
+    engine = none; let l = asks; asks = [:]
+    for k, g in l { g.open([wrong: "SoundCloud cannot be reached"]) }
+    if leaving { return }
+    falls = falls.filter({ it > now() - 60 }); falls.add(now())
+    if falls.count > 4 { broken = "The part that speaks with SoundCloud stops again and again"; return }
+    spawn { sleep(falls.count); if engine == none { begin_() } }
+}
+func hear(s) { let m = try s.json(); if m == none { return }; let g = asks[str(m.id)]; if g != none { asks.remove(str(m.id)); g.open(m) } }
+/// Asks one thing and waits for the answer.
+func sc(what, with = [:]) {
+    if engine == none { throw t("SoundCloud cannot be reached") }
+    nth += 1; let k = str(nth); let g = gate(); asks[k] = g
+    let q = with.copy(); q["do"] = what; q["id"] = nth; engine.write(json(q, line: true) + "\n")
+    let r = g.wait(); if (r.wrong ?? "") != "" { throw plain(r.wrong) }
+    return r["is"]
+}
+let FAULTS = [["getaddrinfo", "There is no way to the internet"], ["name resolution", "There is no way to the internet"], ["nodename", "There is no way to the internet"], ["own site", "SoundCloud plays this only on its own site"], ["404", "SoundCloud does not have this any more"], ["403", "SoundCloud gives this only on its own site"], ["429", "SoundCloud asks to wait a moment"], ["timed out", "SoundCloud does not answer"], ["client", "SoundCloud has changed something: this app needs a newer version"]]
+func plain(s) { for f in FAULTS { if s.has(f[0]) { return t(f[1]) } }; return s }
+
+// What the person keeps: on this computer, and nowhere else
+save me_ = [volume: 80, on: true, mix: false, again: "no", wide: false]
+save likes = []          // songs
+save mates = []          // whom one follows
+save mine = []           // playlists of one's own: id, title, songs
+save kept = []           // playlists and albums of others
+save past = []
+
+func liked(s) { return s != none and likes.some({ it.id == s.id }) }
+func like_(s) { if liked(s) { likes.removeWhere({ it.id == s.id }) } else { likes.insert(0, s.copy()); hint_("In your likes", "heart.fill") } }
+func mate(u) { return mates.some({ it.id == u.id }) }
+func mate_(u) { if mate(u) { mates.removeWhere({ it.id == u.id }) } else { mates.insert(0, [kind: "user", id: u.id, who: u.who, face: u.face, fans: u.fans, sure: u.sure]); hint_(t("You follow {}", u.who), "user-check") } }
+func has_(p) { return kept.some({ it.id == p.id }) }
+func keep_(p) { if has_(p) { kept.removeWhere({ it.id == p.id }) } else { kept.insert(0, [kind: "list", id: p.id, title: p.title, who: p.who, whoId: p.whoId, pic: p.pic, count: p.count, album: p.album]); hint_("In your library", "check") } }
+func make_(n, s = none) { let n = n.trim(); if n == "" { return }; let p = [kind: "own", id: "own" + str(now()), title: n, songs: s == none ? [] : [s.copy()]]; mine.insert(0, p); form = none; hint_("Made", "check"); if s == none { go_([kind: "own", id: p.id]) } }
+func put_(p, s) { form = none; if p.songs.some({ it.id == s.id }) { hint_("It is in there already", "info"); return }; p.songs.add(s.copy()); mine = mine; hint_(t("Added to {}", p.title), "check") }
+func off_(p, s) { p.songs.removeWhere({ it.id == s.id }); mine = mine }
+func short_(n) { let n = n ?? 0; let s = { v in v >= 100 ? str(round(v)) : (app.lang == "en" ? str(round(v, to: 1)) : str(round(v, to: 1)).replace(".", ",")) }; return n >= 1000000 ? t("{}M", s(n / 1000000)) : n >= 1000 ? t("{}K", s(n / 1000)) : str(n) }

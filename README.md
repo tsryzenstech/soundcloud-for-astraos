@@ -1,0 +1,38 @@
+<img src="app/icon.png" width="96" alt="">
+
+# SoundCloud (for astraOS)
+
+SoundCloud on [astraOS](https://github.com/tnuproject/astraos), drawn by astraOS itself: an app in Lyra with
+**Bubble Motion**, no web page and no browser inside.
+
+> **Not affiliated with SoundCloud.** This is an unofficial app. SoundCloud neither made, approves nor supports it.
+> SoundCloud and its logo are trademarks of SoundCloud Global Limited & Co. KG; they are used here only to say which
+> service the app shows.
+
+## What it does
+
+- Search with suggestions, by song, artist, album and playlist; an address pasted into the field opens at once.
+- What is new and in demand, the playlists of SoundCloud's editors, profiles with their songs, albums and reposts.
+- The **waves** of every song, with what listeners wrote at their second.
+- A queue, shuffle, repeat, similar songs when the list ends, the media keys and the Control Center of astraOS.
+- **Likes, playlists of your own, a library, following and history**, kept on this computer. There is no sign-in.
+
+## Good to know
+
+- SoundCloud gives its interface for other programs only to paying artists. This app reads what the site gives to
+  every visitor, with [yt-dlp](https://github.com/yt-dlp/yt-dlp). SoundCloud's terms do not provide for that.
+- Of some songs SoundCloud gives only thirty seconds to those without a subscription. The app says so and gets around
+  none of it. It saves no music.
+
+## What it is made with
+
+`app/bin/yt-dlp` is **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** 2026.12.12, unchanged, as its makers publish it (The
+Unlicense). [mpv](https://mpv.io), which astraOS brings along, plays the music.
+
+## Building
+
+    bash pack.sh OUT.apkg KEY
+
+## Licence
+
+GNU GPL, version 3 or later; yt-dlp under The Unlicense. The icon belongs to SoundCloud and is not covered by it.

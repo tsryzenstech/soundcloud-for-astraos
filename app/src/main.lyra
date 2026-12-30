@@ -1,0 +1,77 @@
+app "SoundCloud (for astraOS)"
+// A client for SoundCloud that is at home on astraOS. It is not made by SoundCloud.
+state remark = none
+
+on start { player.over = { over_() }; begin_(); spawn { let p = here(); load_(p) } }
+on quit { leaving = true; player.close(); app.live(none); if engine != none { engine.end() } }
+every 1 { tick_() }
+func hint_(s, sym = "check", bad = false) { remark = [text: t(s), at: now(), sym: sym, bad: bad] }
+
+component rail_(thin) { let k = (trail[1] ?? trail[0]).kind; column(gap: 3, align: thin ? .center : .fill) { gap(46)
+    if not thin { row(gap: 9) { symbol("soundcloud-logo.fill", 27).color(ORANGE); text("SoundCloud", 16.5).weight(780).lines(1) }.padding(13, 8).padding(bottom: 8) }
+    for n in NAMES { let x = n[0]; let on = k == x; if thin { column(gap: 5, align: .center) { symbol(on ? n[2] + ".fill" : n[2], 21).color(on ? ORANGE : .text); text(t(n[1]), 10).weight(on ? 700 : 500).lines(1) }.padding(0, 9).width(70).round(12).hover().press(0.92).onTap { root_(x) } } else { row(gap: 16) { symbol(on ? n[2] + ".fill" : n[2], 20).color(on ? ORANGE : .text); text(t(n[1]), 14).weight(on ? 700 : 500).lines(1) }.padding(13, 0).height(40).round(12).background(on ? .field : .clear).hover().press(0.96).onTap { root_(x) } } }
+    if not thin and not (mine.empty and kept.empty) { divider().padding(0, 9); scroll { column(gap: 1, align: .fill) { for p in mine + kept { let y = p; row(gap: 11) { if p.kind == "own" { cover4(p, 34) } else { art_(p.pic, 34, 6, "playlist") }; text((p.title), 13).weight(550).lines(1).fillWidth() }.padding(9, 5).round(9).background(here().id == p.id ? .field : .clear).hover().press(0.97).onTap { open_(y) }.id(p.id) } } }.fill() }
+}.padding(thin ? 4 : 11, 6).width(thin ? 80 : 224).fillHeight() }
+component top_(w) { let fw = min(480, w - 170); stack {
+    row(gap: 4) { if trail.count > 1 { round_("caret-left.bold", "Back", { back() }, 34).enter(.pop).exit(.fade) } }.at(0, 0.5).offset(20, 0)
+    row(gap: 11) { symbol("magnifying-glass", 17).color(.text2); field($find, hint: "Search songs, artists and playlists", bare: true, size: 14.5, onChange: { v in find = v; think_(v) }, onEnter: { v in seek_(find) }).id("find").fillWidth(); if find != "" { iconButton("x", tip: "Clear") { find = ""; words_ = [] } } }.padding(16, 0).height(40).round(20).background(.field).border(.line, 1).width(fw).at(0.5, 0.5)
+    round_("gear-six", "Settings", { go_([kind: "settings"]) }).at(1, 0.5).offset(-16, 0)
+}.width(w).height(60).titlebar() }
+component suggest_(w) { column(gap: 1, align: .fill) { for s in words_ { let x = s; row(gap: 12) { symbol("magnifying-glass", 15).color(.text2); text((s), 14).lines(1).fillWidth() }.padding(16, 8).hover().onTap { seek_(x) }.id(s) } }.padding(0, 8).width(min(480, w - 170)).round(18).glass(.panel).border(.line, 1).shadow(30, 12).clip() }
+component key_(sym, tip, on, run, z = 19) { stack { symbol(sym, z).color(on ? ORANGE : .text2) }.size(z + 15, z + 15).round(z).hover().press(0.84).tip(tip).onTap { run() } }
+var quiet = 60
+component bar_() { let s = song; let mid = max(140, win.width - 730)
+    row(gap: 14) { row(gap: 5) { key_("skip-back.fill", "Back", false, { skip_(-1) }); stack { if loads or player.busy { ring(none, 20) } else { symbol(player.paused ? "play.fill" : "pause.fill", 19).color(#ffffff).id(player.paused ? "b" : "a").enter(.pop) } }.size(42, 42).round(21).background(loads ? .field : ORANGE).press(0.86).onTap { toggle_() }; key_("skip-forward.fill", "Next", false, { skip_(1) }); key_("shuffle", "Shuffle", me_.mix, { mix_() }, 17); key_(me_.again == "one" ? "repeat-once" : "repeat", "Repeat", me_.again != "no", { again_() }, 17) }
+        text(clockText(player.pos), 12).weight(600).digits().color(ORANGE).width(40); waves_(mid, 38, 2); text(clockText(long_()), 12).digits().color(.text2).width(40)
+        row(gap: 11) { stack { art_(s.pic, 44, 7) }.id(s.pic).enter(.pop); column(gap: 1, align: .start) { text((s.title), 13).weight(650).lines(1); text((s.who), 12).color(.text2).lines(1) }.fillWidth() }.fillWidth().press(0.97).onTap { go_([kind: "song"]) }.context { songMenu(song) }
+        key_(liked(s) ? "heart.fill" : "heart", "Like", liked(s), { like_(song) }); stack { symbol(me_.volume == 0 ? "speaker-x" : "speaker-high", 18).color(.text2) }.size(34, 34).round(17).hover().press(0.84).tip("Sound").onTap { if me_.volume > 0 { quiet = me_.volume; loud_(0) } else { loud_(quiet) } }; slider(me_.volume, from: 0, to: 100) { v in loud_(v) }.width(76)
+    }.padding(18, 0).height(66).background(.card).border(.line, 1) }
+
+component settingsPage() { scroll { column(gap: 18, align: .fill) { text("Settings", 28).weight(780)
+    group("Playing") { setting("Go on with similar songs", sub: "When the list has come to its end.") { toggle($me_.on) } }
+    group("On this computer") { setting("Your things", sub: t("{} likes, {} playlists, {} profiles", likes.count, mine.count + kept.count, mates.count)) { button("Forget…", style: .red, disabled: likes.empty and mine.empty and kept.empty and mates.empty and past.empty) { if confirm("Forget everything?", "Likes, playlists, profiles and the history go from this computer. This cannot be undone.", yes: "Forget", red: true) { likes = []; mine = []; kept = []; mates = []; past = [] } } } }
+    infoBody()
+}.padding(26, 14).padding(bottom: 30).maxWidth(720) }.fill() }
+let WHAT = [
+    ["Not affiliated", "This is not an official app. SoundCloud neither made, approves nor supports it. “SoundCloud” and its logo are trademarks of SoundCloud Global Limited & Co. KG and only say which service the app shows."],
+    ["How it finds the music", "SoundCloud gives its interface for other programs only to paying artists. This app reads what the site gives to every visitor, with yt-dlp. The terms of SoundCloud do not provide for that: whoever uses the app decides that for themselves."],
+    ["Previews", "Of some songs SoundCloud gives only thirty seconds to those without a subscription. The app shows that and gets around none of it. It saves no music."],
+    ["What stays here", "Likes, playlists, profiles and the history are kept on this computer. There is no sign-in, and nothing of it goes to SoundCloud."],
+    ["Made with", "yt-dlp (The Unlicense), Python, and mpv, the player of astraOS, by its contributors (GPL 2 or later)."],
+    ["Free software", "GNU GPL 3 or later. The icon belongs to SoundCloud."]]
+component fact(name, words_) { column(gap: 3, align: .start) { text(name, 12.5).weight(600); text(words_, 12.5).color(.text2) }.fillWidth() }
+component infoBody() { column(gap: 14, align: .fill) {
+    row(gap: 14) { appIcon(60).round(14).enter(.pop); column(gap: 2, align: .start) { text("SoundCloud (for astraOS)", 16).weight(650); small(t("Version {}", app.version)); small(t("An unofficial app, not affiliated with {}.", "SoundCloud")) } }
+    column(gap: 13, align: .start) { for f in WHAT { fact(t(f[0]), t(f[1])) } }.padding(18, 16).round(14).background(.field).fillWidth()
+    for l in [["Source of this app", "https://github.com/tsryzenstech/soundcloud-for-astraos"], ["SoundCloud", "https://soundcloud.com"], ["Terms of SoundCloud", "https://soundcloud.com/terms-of-use"], ["yt-dlp", "https://github.com/yt-dlp/yt-dlp"]] { row(gap: 9) { symbol("arrow-square-out", 16).color(.text2); text(l[0], 13) }.padding(10, 7).round(8).hover().press(0.97).onTap { app.open(l[1]) } }
+} }
+window info "App Info", width: 500, height: 660, minWidth: 380 { scroll { infoBody().padding(22).padding(top: 48) }.fill() }
+component sheets_() { let f = form
+    if f.k == "new" or f.k == "name" { let ok = { if f.k == "new" { make_(f.name, f.s) } else if f.name.trim() != "" { f.p.title = f.name.trim(); mine = mine; form = none } }; sheet(close: { form = none }, width: 380) { heading(f.k == "new" ? "New playlist" : "Rename"); field($f.name, hint: "Its name", onEnter: { ok() }).focus().id("name"); row(gap: 9) { gap(); button("Cancel", style: .plain) { form = none }; button(f.k == "new" ? "Create" : "Rename", style: .main, disabled: f.name.trim() == "") { ok() } } } }
+    else { sheet(close: { form = none }, width: 400) { heading("Add to a playlist"); row(gap: 12) { art_(f.s.pic, 46, 6); column(gap: 2, align: .start) { text((f.s.title), 14).weight(600).lines(1); text((f.s.who), 12.5).color(.text2).lines(1) }.fillWidth() }
+        scroll { column(gap: 1, align: .fill) { row(gap: 12) { stack { symbol("plus", 18) }.size(42, 42).round(7).background(.field); text("New playlist…", 14).weight(550).fillWidth() }.padding(8, 5).round(9).hover().press(0.98).onTap { form = [k: "new", s: f.s, name: ""] }; for p in mine { let y = p; row(gap: 12) { cover4(p, 42); column(gap: 2, align: .start) { text((p.title), 14).weight(550).lines(1); text(t("{} songs", p.songs.count), 12).color(.text2) }.fillWidth() }.padding(8, 5).round(9).hover().press(0.98).onTap { put_(y, f.s) }.id(p.id) } } }.maxHeight(320) } } }
+
+window main "SoundCloud (for astraOS)", width: 1240, height: 800, minWidth: 780, minHeight: 520 {
+    let p = here(); let k = p.kind; let thin = win.width < 1000; let side = thin ? 80 : 224; let w = win.width - side
+    stack { column(gap: 0, align: .fill) {
+        row(gap: 0, align: .fill) { rail_(thin)
+            column(gap: 0, align: .fill) { top_(w); stack { if broken != "" { nothing("warning-circle", "This did not work", t(broken)) } else if k == "home" { homePage(w) } else if k == "find" { findPage(p, w) } else if k == "list" { listPage(p, w) } else if k == "own" { ownPage(p, w) } else if k == "user" { userPage(p, w) } else if k == "likes" { likesPage(w) } else if k == "library" { libraryPage(w) } else if k == "mates" { matesPage(w) } else if k == "past" { pastPage(w) } else if k == "song" { songPage(w) } else { settingsPage() } }.fill() }.fill() }.fill()
+        if song != none { bar_().enter(.up) } }.fill()
+        if not words_.empty { stack { gap() }.fill().background(#00000001).onTap { words_ = [] }; suggest_(w).at(0.5, 0).offset(side / 2, 58).enter(.down).exit(.fade) }
+        if form != none { sheets_() }
+        if remark != none { toast().at(0.5, 1).offset(0, -84).enter(.pop).exit(.fade) }
+    }.fill().key("space") { toggle_() }.key("escape") { if form != none { form = none } else { words_ = [] } }.key("/") { win.focus("find") }
+}
+menu "Playback" { let on = song != none
+    command("Play or Pause", symbol: "play", keys: "cmd+p", disabled: not on) { toggle_() }
+    command("Next", symbol: "skip-forward", keys: "cmd+right", disabled: not on) { skip_(1) }
+    command("Back", symbol: "skip-back", keys: "cmd+left", disabled: not on) { skip_(-1) }
+    line(); command("Shuffle", symbol: "shuffle", keys: "cmd+s", on: me_.mix) { mix_() }; command("Repeat", symbol: "repeat", keys: "cmd+r", on: me_.again != "no") { again_() }
+    line(); command("Louder", symbol: "speaker-high", keys: "cmd+up") { loud_(min(100, me_.volume + 8)) }; command("Quieter", symbol: "speaker-low", keys: "cmd+down") { loud_(max(0, me_.volume - 8)) }
+}
+menu "Go" {
+    command("Back", symbol: "caret-left", keys: "cmd+[") { back() }
+    command("Search", symbol: "magnifying-glass", keys: "cmd+f") { win.focus("find") }
+    line(); for i, n in NAMES { let x = n[0]; command(n[1], symbol: n[2], keys: "cmd+" + str(i + 1)) { root_(x) } }
+    line(); command("New playlist…", symbol: "plus", keys: "cmd+n") { form = [k: "new", name: ""] }; command("App Info", symbol: "info") { open("info") }
+}

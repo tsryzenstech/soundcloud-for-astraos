@@ -1,0 +1,44 @@
+// What plays: a queue, the song, and its waves.
+state player = Player()
+state song = none
+state list = []          // the songs in their order
+state spot = 0
+state from_ = ""
+state wave = []
+state said = []          // what listeners wrote, each at its second
+state loads = false
+state part_ = false      // SoundCloud gives only a piece of it
+state wrong_s = ""
+var order = []           // the order when it is mixed
+var trial = 0
+var told = 0
+
+func start_(l, s, from = "") { let l = l.filter({ it.kind == "track" and it.shut != true }); if l.empty { hint_("There is nothing here that can be played", "warning.fill", true); return }; list = l; from_ = from; let i = s == none ? (me_.mix ? floor(random() * l.count) : 0) : max(0, l.findIndex({ it.id == s.id }) ?? 0); mix_order(i); go_song(i) }
+func mix_order(i) { order = []; if me_.mix { order = []; for n, s in list { if n != i { order.add(n) } }; order = order.shuffled(); order.insert(0, i) } }
+func at_(i) { return me_.mix ? order.findIndex({ it == i }) ?? 0 : i }
+func step_(d) { if list.empty { return none }; let p = at_(spot) + d; if p < 0 { return none }; if p >= list.count { return me_.again == "all" ? (me_.mix ? order.first : 0) : none }; return me_.mix ? order[p] : p }
+func go_song(i, at = 0) {
+    spot = i; let s = list[i]; if s == none { return }; song = s; wave = []; said = []; loads = true; wrong_s = ""; part_ = s.part == true; trial += 1; let n = trial; player.stop()
+    spawn { try { let r = sc("play", [i: s.id]); if trial != n { return }; part_ = r.part; song = s.copy().merge(r.track).merge([about: r.about, tags: r.tags]); player.load(r.url, at); player.set("volume", me_.volume); loads = false; past.removeWhere({ it.id == s.id }); past.insert(0, s.copy()); if past.count > 100 { past = past.take(100) } } catch e { if trial == n { loads = false; wrong_s = str(e); hint_(str(e), "warning.fill", true); let k = step_(1); if k != none and falls_ < 4 { falls_ += 1; sleep(1.5); if trial == n { go_song(k) } } } } }
+    spawn { let w = try sc("wave", [u: s.wave, n: 220]); if trial == n { wave = w ?? [] }; let c = try sc("said", [i: s.id]); if trial == n { said = c ?? [] } }
+    if i >= list.count - 2 and me_.on and not me_.mix and me_.again == "no" { spawn { let r = try sc("like", [i: s.id]); if r != none and trial == n { let new_ = r.filter({ x in x.shut != true and not list.some({ it.id == x.id }) }); list = list + new_ } } }
+}
+var falls_ = 0
+func over_() { if me_.again == "one" { player.seek(0); player.set("pause", false); return }; let k = step_(1); if k != none { go_song(k) } else { player.pause() } }
+func skip_(d) { falls_ = 0; if d < 0 and player.pos > 4 { player.seek(0); return }; let k = step_(d); if k != none { go_song(k) } else if d < 0 { player.seek(0) } }
+func toggle_() { if song == none { return }; if player.path == "" and not loads { go_song(spot) } else { player.toggle() } }
+func mix_() { me_.mix = not me_.mix; mix_order(spot) }
+func again_() { me_.again = me_.again == "no" ? "all" : me_.again == "all" ? "one" : "no" }
+func next_(s) { if song == none { start_([s], s); return }; list = list.take(spot + 1) + [s.copy()] + list.drop(spot + 1); mix_order(spot); hint_("Plays next", "queue") }
+func loud_(v) { me_.volume = v; player.set("volume", v) }
+func long_() { return part_ and player.length > 0 ? player.length : song?.long ?? 0 }
+func tick_() {
+    if remark != none and now() - remark.at > 3.4 { remark = none }; if song == none { return }
+    if player.pos > 5 { falls_ = 0 }
+    if player.wrong != "" and not loads { let p = player.pos; player.wrong = ""; if now() - told > 20 { told = now(); go_song(spot, p) } else { wrong_s = t("This cannot be played") } }
+    app.live("music", song.title, song.who, image: song.pic, on: not player.paused, at: player.pos, of: long_())
+}
+/// The waves of a song, the sign of SoundCloud: what was played is orange, and below lies the reflection.
+component waves_(w, h, bar = 3, light = false) { let l = wave; let n = max(1, floor(w / (bar + 1))); let v = long_() > 0 ? min(1, player.pos / long_()) : 0; let top = h * 0.7; let rest = light ? #ffffffd0 : app.dark ? #ffffff70 : #00000060
+    stack { canvas(w, h) { for i in 0..n { let a = l.empty ? 0.08 : l[floor(i * l.count / n)] ?? 0.08; let on = i / n < v; let u = max(2, a * top); let c = on ? ORANGE : rest; rect(i * (bar + 1), top - u, bar, u, c); if h > 40 { rect(i * (bar + 1), top + 1.5, bar, max(1, u * 0.4), on ? ORANGE.fade(0.45) : rest.fade(light ? 0.4 : 0.22)) } } }
+    }.size(w, h).cursor("hand").onTap { p in if long_() > 0 { player.seek(max(0, min(1, p.x / w)) * long_()) } }.onDrag { d in if long_() > 0 { let s = max(0, min(1, d.x / w)) * long_(); if d.end == true { player.seek(s) } else { player.pos = s } } } }
