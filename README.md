@@ -34,6 +34,8 @@ Unlicense). [mpv](https://mpv.io), which astraOS brings along, plays the music.
 The phone version is written in Lyra too (`app/phone/src`), without yt-dlp and without Python: it asks what soundcloud.com asks
 for every visitor. Songs go on while the phone is locked, with the player of the lock screen and the Control Center.
 Of songs that SoundCloud gives only as previews, it plays the preview and says so.
+There [ExoPlayer](https://developer.android.com/media/media3) (AndroidX Media3, Apache-2.0) plays, as part of the player that astraOS
+puts around the app.
 
 ## Building
 
