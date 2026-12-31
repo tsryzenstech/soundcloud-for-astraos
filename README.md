@@ -29,6 +29,12 @@ SoundCloud on [astraOS](https://github.com/tnuproject/astraos), drawn by astraOS
 `app/bin/yt-dlp` is **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** 2026.12.12, unchanged, as its makers publish it (The
 Unlicense). [mpv](https://mpv.io), which astraOS brings along, plays the music.
 
+## On phones
+
+The phone version is written in Lyra too (`app/phone/src`), without yt-dlp and without Python: it asks what soundcloud.com asks
+for every visitor. Songs go on while the phone is locked, with the player of the lock screen and the Control Center.
+Of songs that SoundCloud gives only as previews, it plays the preview and says so.
+
 ## Building
 
     bash pack.sh OUT.apkg KEY

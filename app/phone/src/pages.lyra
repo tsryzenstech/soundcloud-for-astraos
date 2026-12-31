@@ -1,0 +1,111 @@
+// Where one can go
+state trail = [[kind: "home"]]
+state find = ""
+state words_ = []
+state first_ = none
+var asked_ = ""
+let HOWS = [["", "Everything"], ["tracks", "Songs"], ["users", "Artists"], ["albums", "Albums"], ["playlists_without_albums", "Playlists"]]
+let TABS = [["top", "Popular"], ["tracks", "Songs"], ["albums", "Albums"], ["lists", "Playlists"], ["again", "Reposts"], ["about", "About"]]
+
+func here() { return trail.last ?? [kind: "home"] }
+func go_(p) { words_ = []; let h = here(); if h.kind == p.kind and (h.id ?? "") == (p.id ?? "") and p.kind != "find" { return }; trail.add(p); spawn { load_(p) } }
+func root_(k) { if k == "search" { find = "" }; trail = k == "home" ? [[kind: "home"]] : [[kind: "home"], [kind: k]]; words_ = []; let p = here(); spawn { load_(p) } }
+func back() { if trail.count > 1 { trail.pop(); find = here().kind == "find" ? here().q : "" } }
+func open_(e) { if e.kind == "user" { go_([kind: "user", id: e.id]) } else if e.kind == "own" { go_([kind: "own", id: e.id]) } else { go_([kind: "list", id: e.id, head: e]) } }
+/// Plays a song with those beside it, or everything in a playlist.
+func play_(e, l = none) { if e.kind == "track" { start_(l == none ? [e] : l, e) } else if e.kind == "own" { start_(e.songs, none, e.title) } else if e.kind == "list" { hint_("One moment…", "music-notes"); spawn { try { let r = sc("list", [i: e.id]); start_(r.list, none, e.title) } catch x { hint_(str(x), "warning.fill", true) } } } }
+func load_(p) { try {
+    if p.kind == "home" { if first_ == none or now() - first_.at > 900 { let r = sc("home"); r.at = now(); first_ = r } }
+    else if p.kind == "find" { if p.list == none { let r = sc("search", [q: p.q, k: p.how ?? ""]); p.list = r.list; p.next = r.next; trail = trail } }
+    else if p.kind == "list" { if p.list == none { let r = sc("list", [i: p.id]); p.head = r; p.list = r.list; trail = trail } }
+    else if p.kind == "user" { if p.head == none or p.head.about == none { p.head = sc("who", [i: p.id]); trail = trail; tab(p, "top") } }
+} catch e { p.wrong = str(e); trail = trail } }
+func tab(p, k) { p.tab = k; p.list = none; p.next = none; trail = trail; if k == "about" { return }; spawn { try { let r = sc("of", [i: p.id, k: k]); if p.tab == k { p.list = r.list; p.next = r.next; trail = trail } } catch e { if p.tab == k { p.list = []; trail = trail } } } }
+func more_(p) { if p.next == none or p.busy == true { return }; p.busy = true; spawn { let n = p.next; let r = try sc(p.kind == "find" ? "search" : "of", [next: n, q: "", i: p.id ?? 0, k: p.tab ?? "tracks"]); if p.next == n { p.next = r?.next; p.list = p.list + (r?.list ?? []).filter({ x in not p.list.some({ it.id == x.id }) }) }; p.busy = false; trail = trail } }
+func seek_(s) { let q = s.trim(); words_ = []; asked_ = ""; if q == "" { return }
+    if q.has("soundcloud.com/") { spawn { try { let e = sc("look", [u: q.starts("http") ? q : "https://" + q]); find = ""; if e.kind == "track" { start_([e], e); go_([kind: "song"]) } else { open_(e) } } catch e { hint_(str(e), "warning.fill", true) } }; return }
+    find = q; let how = here().kind == "find" ? here().how : ""; if here().kind in ["find", "search"] { trail.pop() }; go_([kind: "find", q: q, how: how]) }
+func think_(s) { asked_ = s; if s.trim().count < 2 { words_ = []; return }; spawn { sleep(0.2); if asked_ != s { return }; let r = try sc("words", [q: s.trim()]); if asked_ == s { words_ = r ?? [] } } }
+
+func spell_(s) { let m = round(s / 60); return m >= 60 ? t("{} h {} min", floor(m / 60), m % 60) : t("{} min", m) }
+
+func low_() { return app.bottom + 78 + (song != none ? 68 : 0) }
+component top_(name) { row(gap: 4) { if trail.count > 1 { stack { symbol("caret-left.bold", 19) }.size(42, 42).press(0.86).onTap { back() } } else { gap(8) }; text((name), 23).weight(760).lines(1, fit: true).fillWidth() }.padding(left: 8, right: 14, top: app.top + 6, bottom: 6) }
+component said_name(name, about = "") { column(gap: 1, align: .start) { text(name, 19).weight(720).lines(1); if about != "" { text((about), 12.5).color(.text2).lines(1) } }.padding(14, 0) }
+component shelve_(name, about, l, of) { column(gap: 12, align: .fill) { said_name(name, about); scroll(across: true) { row(gap: 14, align: .start) { gap(0); for e in l { card_(e, 148, of, l).id(of + str(e.id)) }; gap(0) } }.height(212) } }
+component tiles_(l, of) { let n = win.width > 620 ? 4 : 2; let z = floor((win.width - 28 - (n - 1) * 14) / n); column(gap: 20, align: .fill) { for r in l.chunks(n) { row(gap: 14, align: .start) { for e in r { card_(e, z, of, l).id(of + str(e.id)) }; gap() }.id(of + "r" + str(r[0].id)) } } }
+/// One song as a line; what can be done with it is behind the three points.
+component one_(s, i, run, own = none) { let x = s; let on = here_(s); let f = run; row(gap: 12) {
+    stack { art_(s.pic, 50, 8); if on { stack { if not player.paused { waves(0.6) } else { symbol("play.fill", 18).color(#ffffff) } }.size(50, 50).round(8).background(#00000085) } }.size(50, 50)
+    column(gap: 2, align: .start) { text((s.title), 14.5).weight(620).color(on ? ORANGE : .text).lines(1); row(gap: 6) { if s.part == true { text("Preview", 10).weight(650).color(.text2).padding(6, 1).round(5).background(.field) }; text((s.who), 12.5).color(.text2).lines(1) } }.fillWidth()
+    text(clockText(s.long), 12).digits().color(.text2); stack { symbol("dots-three.bold", 20).color(.text2) }.size(34, 44).press(0.86).menu { songMenu(x); if own != none { line(); command("Take out of this playlist", symbol: "minus-circle", red: true) { off_(own, x) } } }
+}.padding(left: 14, right: 6, top: 6, bottom: 6).background(on ? ORANGE.fade(0.1) : .clear).opacity(s.shut == true ? 0.45 : 1).press(0.985).onTap { if on { if player.paused { toggle_() }; go_([kind: "song"]) } else if x.shut != true { f(x) } } }
+component lines_(l, run, own = none) { column(gap: 0, align: .fill) { for i, s in l { one_(s, i, run, own).id(str(i) + "-" + str(s.id)) } } }
+
+component homePage() { let p = here(); let f = first_; column(gap: 0, align: .fill) {
+    row(gap: 9) { symbol("soundcloud-logo.fill", 30).color(ORANGE); text("SoundCloud", 22).weight(800).lines(1).fillWidth(); round_("gear-six", "Settings", { go_([kind: "settings"]) }, 42) }.padding(left: 16, right: 8, top: app.top + 4, bottom: 6)
+    if p.wrong != none { wrongs_(p) } else if f == none { wait_() } else { scroll { column(gap: 28, align: .fill) {
+        if not past.empty { shelve_(t("Played lately"), "", past.take(14), "p") }
+        if not f.new.empty { column(gap: 6, align: .fill) { said_name(t("New and in demand")); lines_(f.new.take(6), { x in start_(first_.new, x, t("New and in demand")) }) } }
+        for i, s in f.sets { shelve_((s.title), s.about, s.list, "s" + str(i)).id("s" + str(i)) }
+        if not f.top.empty { column(gap: 6, align: .fill) { said_name(t("Most played")); lines_(f.top.take(20), { x in start_(first_.top, x, t("Most played")) }) } }
+    }.padding(0, 6).padding(bottom: low_()) }.fill().id("home") }
+}.fill() }
+component searchPage(p) { let x = p; column(gap: 0, align: .fill) {
+    row(gap: 6) { stack { symbol("caret-left.bold", 19) }.size(38, 46).press(0.86).onTap { back() }; row(gap: 10) { symbol("magnifying-glass", 18).color(.text2); field($find, hint: "Songs, artists, playlists", bare: true, size: 16, onChange: { v in find = v; think_(v) }, onEnter: { v in seek_(find) }).id("find").fillWidth(); if find != "" { stack { symbol("x-circle.fill", 18).color(.text2) }.size(28, 28).onTap { find = ""; words_ = [] } } }.padding(15, 0).height(46).round(23).background(.field).fillWidth() }.padding(left: 8, right: 14, top: app.top + 6, bottom: 6)
+    if not words_.empty { scroll { column(gap: 0, align: .fill) { for s in words_ { let q = s; row(gap: 14) { symbol("magnifying-glass", 16).color(.text2); text((s), 15.5).lines(1).fillWidth(); symbol("arrow-up-left", 16).color(.text2) }.padding(18, 13).press(0.98).onTap { seek_(q) }.id(s) } }.padding(bottom: low_()) }.fill().id("words") }
+    else if p.kind == "search" { nothing("magnifying-glass", "What are you looking for?", "") }
+    else { scroll(across: true) { row(gap: 8) { gap(6); for h in HOWS { let k = h[0]; pill_(t(h[1]), (p.how ?? "") == k, { x.how = k; x.list = none; x.next = none; x.wrong = none; trail = trail; spawn { load_(x) } }) }; gap(6) } }.height(46)
+        if p.wrong != none { wrongs_(p) } else if p.list == none { wait_() } else if p.list.empty { nothing("magnifying-glass", t("Nothing was found for “{}”", p.q), "Look at how it is written, or use fewer words.") } else { scroll { mixed_(p).padding(bottom: low_()) }.fill().id("f" + p.q + (p.how ?? "")) } }
+}.fill() }
+component mixed_(p) { let x = p; let s = p.list.filter({ it.kind == "track" }); let o = p.list.filter({ it.kind != "track" }); column(gap: 20, align: .fill) {
+    if not o.empty { if p.kind == "find" and (p.how ?? "") == "" { shelve_(t("Artists and playlists"), "", o, "o") } else { stack { tiles_(o, "o") }.padding(14, 6) } }
+    if not s.empty { lines_(s, { e in start_(x.list, e, x.q ?? x.head?.who ?? "") }) }
+    if p.next != none { row { gap(); ring(none, 24).id("more" + str(p.list.count)).onShow { more_(x) }; gap() }.padding(12) }
+} }
+component head_(pic, name, under, deeds) { column(gap: 12, align: .center) { stack { pic() }.enter(.pop); text(name, 23).weight(780).lines(2).center(); if under != "" { text(under, 13).color(.text2).lines(2).center() }; row(gap: 9) { deeds() } }.padding(18, 10).fillWidth() }
+component listPage(p) { let h = p.head; let x = p; column(gap: 0, align: .fill) { top_(h == none ? "" : t(h.album == true ? "Album" : "Playlist")); if p.wrong != none { wrongs_(p) } else if h == none { wait_() } else { let l = p.list ?? []
+    scroll { column(gap: 12, align: .fill) { head_({ art_(h.pic, 210, 16, "playlist").shadow(26, 10) }, (h.title), [h.who, t("{} songs", p.list == none ? h.count : l.count), (h.long ?? 0) > 0 ? spell_(h.long) : ""].filter({ it != "" }).join("  ·  "), { main_(t("Play"), "play.fill", { start_(x.list ?? [], none, x.head.title) }); act_("", "shuffle", false, { me_.mix = true; start_(x.list ?? [], none, x.head.title) }); act_("", "books", has_(h), { keep_(x.head) }); if h.whoId != none and h.who != "" { act_("", "user-circle", false, { go_([kind: "user", id: x.head.whoId]) }) }; if h.url != "" { act_("", "export", false, { board.ask("share", [x.head.url]) }) } })
+        if (h.about ?? "") != "" { text((h.about), 13).color(.text2).lines(3).leading(1.4).padding(16, 0) }
+        if p.list == none { stack { ring(none, 30) }.fillWidth().height(200) } else if l.empty { nothing("music-notes", "There is nothing here", "").height(220) } else { lines_(l, { e in start_(x.list, e, x.head.title) }) }
+    }.padding(bottom: low_()) }.fill().id("l" + p.id) } }.fill() }
+component ownPage(p) { let o = mine.find({ it.id == p.id }); column(gap: 0, align: .fill) { top_(t("Playlist")); if o == none { nothing("playlist", "This playlist is gone", "") } else { let x = o; scroll { column(gap: 12, align: .fill) { head_({ cover4(o, 210) }, (o.title), t("{} songs", o.songs.count), { main_(t("Play"), "play.fill", { start_(x.songs, none, x.title) }); act_("", "shuffle", false, { me_.mix = true; start_(x.songs, none, x.title) }); act_("", "pencil-simple", false, { form = [k: "name", p: x, name: x.title] }); act_("", "trash", false, { if confirm(t("Delete “{}”?", x.title), "The songs stay on SoundCloud. This cannot be undone.", yes: "Delete", red: true) { mine.removeWhere({ it.id == x.id }); back() } }) })
+    if o.songs.empty { nothing("music-notes", "There is nothing in it yet", "Press the three points at a song and choose “Add to a playlist…”.").height(240) } else { lines_(o.songs, { e in start_(x.songs, e, x.title) }, o) } }.padding(bottom: low_()) }.fill() } }.fill() }
+/// Everything that is one's own: likes, playlists, whom one follows, what was played.
+component libraryPage() { column(gap: 0, align: .fill) { row(gap: 0) { top_(t("Library")).fillWidth(); stack { round_("plus.bold", "New playlist", { form = [k: "new", name: ""] }, 42) }.padding(right: 8, top: app.top) }
+    scroll { column(gap: 20, align: .fill) {
+        column(gap: 0, align: .fill) { for r in [["likes", "Likes", "heart", likes.count], ["mates", "Following", "users", mates.count], ["past", "History", "clock-counter-clockwise", past.count]] { let k = r[0]; row(gap: 14) { stack { symbol(r[2] + ".fill", 20).color(#ffffff) }.size(42, 42).round(12).background(gradient(#ff8a3d, #d42a00, kind: "slant")); text(t(r[1]), 16).weight(620).fillWidth(); text(str(r[3]), 14).color(.text2).digits(); symbol("caret-right.bold", 14).color(.text3) }.padding(14, 8).press(0.98).onTap { go_([kind: k]) } } }
+        if mine.empty and kept.empty { nothing("books", "There is nothing here yet", "Make a playlist, or put the playlists and albums of others here.").height(240) } else { stack { tiles_(mine + kept, "k") }.padding(14, 0) }
+    }.padding(0, 6).padding(bottom: low_()) }.fill().id("library") }.fill() }
+component ownList(name, l, sym, title, words_1) { column(gap: 0, align: .fill) { top_(name); if l.empty { nothing(sym, title, words_1) } else { scroll { column(gap: 8, align: .fill) { row(gap: 9) { main_(t("Play"), "play.fill", { start_(l, none, name) }); act_("", "shuffle", false, { me_.mix = true; start_(l, none, name) }); gap(); if here().kind == "past" { act_("", "trash", false, { if confirm("Forget what you have heard?", "This cannot be undone.", yes: "Forget", red: true) { past = [] } }) } }.padding(14, 4); lines_(l, { e in start_(l, e, name) }) }.padding(bottom: low_()) }.fill().id(name) } }.fill() }
+component matesPage() { column(gap: 0, align: .fill) { top_(t("Following")); if mates.empty { nothing("users", "You do not follow anybody yet", "Press “Follow” at a profile. That is kept on this phone.") } else { scroll { stack { tiles_(mates, "u") }.padding(14, 8).padding(bottom: low_()) }.fill() } }.fill() }
+component userPage(p) { let h = p.head; let x = p; column(gap: 0, align: .fill) { top_(h?.who ?? ""); if p.wrong != none { wrongs_(p) } else if h == none { wait_() } else { let w = win.width - 28; scroll { column(gap: 16, align: .fill) {
+    if h.wide != "" { stack { photo(h.wide).fill().enter(.fade) }.size(w, w / 3).round(18).clip().padding(14, 0) }
+    row(gap: 15) { stack { face_(h.face, h.who, 80) }.enter(.pop); column(gap: 3, align: .start) { row(gap: 6) { text((h.who), 20).weight(780).lines(1, fit: true); if h.sure { symbol("seal-check.fill", 15).color(ORANGE) } }; text(t("{} followers", short_(h.fans)), 13).color(.text2); if h.place != "" { text((h.place), 12.5).color(.text2).lines(1) } }.fillWidth() }.padding(14, 0)
+    row(gap: 9) { let on = mate(h); if on { act_(t("Following"), "user-check", true, { mate_(x.head) }).id("y").enter(.pop) } else { main_(t("Follow"), "user-plus", { mate_(x.head) }).id("n").enter(.pop) }; if (h.url ?? "") != "" { act_("", "export", false, { board.ask("share", [x.head.url]) }) }; gap() }.padding(14, 0)
+    scroll(across: true) { row(gap: 8) { gap(6); for y in TABS { let k = y[0]; pill_(t(y[1]), p.tab == k, { tab(x, k) }) }; gap(6) } }.height(42)
+    if p.tab == "about" { column(gap: 14, align: .start) { text(h.about == "" ? "There is nothing here" : (h.about), 14).leading(1.5); for l in h.links { let u = l.url; row(gap: 10) { symbol("arrow-square-out", 16).color(ORANGE); text((l.name), 14).weight(600).lines(1) }.padding(0, 7).press(0.97).onTap { app.open(u) } } }.padding(16, 0) }
+    else if p.list == none { stack { ring(none, 30) }.fillWidth().height(200) } else if p.list.empty { nothing("music-notes", "There is nothing here", "").height(220) } else { mixed_(p) }
+}.padding(0, 6).padding(bottom: low_()) }.fill().id("u" + str(p.id)) } }.fill() }
+
+/// The song that plays, over the whole phone: its picture behind everything, its waves, and what listeners wrote at their second.
+component songPage() { let s = song; if s == none { nothing("music-notes", "Nothing is playing", "") } else { let w = win.width; let ww = w - 44; let z = min(ww, win.height * 0.4); let near_ = said.filter({ it.at <= player.pos and it.at > player.pos - 6 }).last; let big = art(s.pic, 500)
+    stack { stack { if s.pic != "" { photo(art(s.pic, 67)).fill().scale(1.5) } }.fill().background(#3a1500).id("b" + str(s.id)).enter(.fade); stack { gap() }.fill().background(gradient(#00000070, #00000060, #000000c8))
+        column(gap: 0, align: .fill) {
+            row(gap: 0) { stack { symbol("caret-down.bold", 21).color(#ffffff) }.size(46, 46).press(0.86).onTap { back() }; text(from_, 13).weight(620).color(#ffffffc0).lines(1).center().fillWidth(); stack { symbol("dots-three.bold", 23).color(#ffffff) }.size(46, 46).press(0.86).menu { songMenu(song) } }.padding(left: 8, right: 8, top: app.top + 4)
+            gap(); row { gap(); stack { art_(big, z, 20).shadow(40, 18, #00000080) }.scale(player.paused and not loads ? 0.88 : 1).spring("bouncy").id("p" + str(s.id)).enter(.pop); gap() }; gap()
+            column(gap: 14, align: .fill) {
+                row(gap: 10) { column(gap: 3, align: .start) { text((s.title), 21).weight(760).color(#ffffff).lines(2); text((s.who), 15.5).weight(550).color(#ffffffc8).lines(1).press(0.97).onTap { go_([kind: "user", id: song.whoId]) } }.fillWidth(); let on = liked(s); stack { symbol(on ? "heart.fill" : "heart", 25).color(on ? ORANGE : #ffffff).id(on ? "y" : "n").enter(.pop) }.size(46, 46).press(0.8).onTap { like_(song) } }
+                stack { waves_(ww, 78, 3, true) }.size(ww, 78)
+                row(gap: 10) { text(clockText(player.pos), 12.5).weight(600).digits().color(ORANGE); stack { if near_ != none { row(gap: 8) { face_(near_.face, near_.who, 22); text((near_.text), 12.5).color(#ffffffe0).lines(1) }.id(str(near_.id)).enter(.up).exit(.fade) } }.fillWidth().height(24); text(clockText(long_()), 12.5).weight(600).digits().color(#ffffffc8) }
+                if part_ { text("SoundCloud gives only a piece of this song without a subscription.", 12.5).color(#ffffffc0).center() }
+                row(gap: 0) { white_("shuffle", 21, me_.mix, { mix_() }); gap(); white_("skip-back.fill", 27, false, { skip_(-1) }); gap(); stack { if loads or player.busy { ring(none, 28) } else { symbol(player.paused ? "play.fill" : "pause.fill", 31).color(#101014).id(player.paused ? "b" : "a").enter(.pop) } }.size(72, 72).round(36).background(#ffffff).press(0.88).onTap { toggle_() }; gap(); white_("skip-forward.fill", 27, false, { skip_(1) }); gap(); white_(me_.again == "one" ? "repeat-once" : "repeat", 21, me_.again != "no", { again_() }) }
+                row(gap: 0) { white_("playlist", 21, false, { form = [k: "add", s: song] }); gap(); row(gap: 7) { symbol("chat-circle-text", 18).color(#ffffff); text(short_(s.words), 13).weight(600).color(#ffffff) }.padding(14, 9).round(18).background(#ffffff22).press(0.93).onTap { go_([kind: "words"]) }; gap(9); row(gap: 7) { symbol("queue", 18).color(#ffffff); text("Up next", 13).weight(600).color(#ffffff) }.padding(14, 9).round(18).background(#ffffff22).press(0.93).onTap { go_([kind: "queue"]) }; gap(); white_("export", 21, false, { board.ask("share", [song.url]) }) }
+            }.padding(left: 22, right: 22, bottom: app.bottom + 22)
+        }.fill() }.fill().clip().dark() } }
+component white_(sym, z, on, run) { stack { symbol(sym, z).color(on ? ORANGE : #ffffff) }.size(48, 48).press(0.82).onTap { run() } }
+component wordsPage() { let s = song; column(gap: 0, align: .fill) { top_(t("{} comments", s?.words ?? 0)); if said.empty { nothing("chat-circle-text", "There is nothing here", "") } else { scroll { column(gap: 17, align: .fill) { if (s?.about ?? "") != "" { text((s.about), 13.5).leading(1.5).lines(10).padding(15, 13).round(18).background(.field) }; for c in said { let y = c; row(gap: 12, align: .start) { stack { face_(c.face, c.who, 36) }.press(0.9).onTap { go_([kind: "user", id: y.whoId]) }; column(gap: 3, align: .start) { row(gap: 7) { text((c.who), 13).weight(650).lines(1); text(clockText(c.at), 12).color(ORANGE).press(0.94).onTap { player.seek(y.at) } }; text((c.text), 14).leading(1.35) }.fillWidth() }.id(str(c.id)) } }.padding(16, 8).padding(bottom: low_()) }.fill() } }.fill() }
+component queuePage() { column(gap: 0, align: .fill) { top_(t("Up next")); let l = []; for i, s in list { if i > spot { l.add([i, s]) } }; if me_.mix or l.empty { nothing(me_.mix ? "shuffle" : "queue", me_.mix ? t("In no order") : t("There is nothing here"), "") } else { scroll { column(gap: 0, align: .fill) { for x in l.take(60) { let k = x[0]; one_(x[1], k, { e in go_song(k) }).id(str(k)) } }.padding(bottom: low_()) }.fill() } }.fill() }
+/// What plays, small, while one looks around.
+component tune_() { let s = song; column(gap: 0, align: .fill) { row(gap: 11) { stack { art_(s.pic, 42, 9) }.id(str(s.id)).enter(.pop); column(gap: 1, align: .start) { text((s.title), 13.5).weight(640).lines(1); text((s.who), 12).color(.text2).lines(1) }.fillWidth(); stack { if loads or player.busy { ring(none, 20) } else { symbol(player.paused ? "play.fill" : "pause.fill", 21).id(player.paused ? "b" : "a").enter(.pop) } }.size(42, 42).press(0.84).onTap { toggle_() }; stack { symbol("skip-forward.fill", 20) }.size(38, 42).press(0.84).onTap { skip_(1) } }.padding(8, 6)
+    let v = long_() > 0 ? min(1, player.pos / long_()) : 0; stack { stack { gap() }.size(max(2, (win.width - 60) * v), 2.5).round(2).background(ORANGE).at(0, 0.5) }.size(win.width - 60, 3).padding(16, 0) }.round(22).glass(.panel).border(.line, 1).shadow(20, 8, #00000040).press(0.985).onTap { go_([kind: "song"]) } }

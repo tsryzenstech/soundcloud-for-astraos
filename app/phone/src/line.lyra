@@ -1,0 +1,60 @@
+// The way to SoundCloud, for phones: the questions that soundcloud.com asks for every visitor, without an account. What comes back
+// is brought into the same shape as on computers (bin/engine.py there).
+state broken = ""
+save number = ""         // the one that SoundCloud gives to visitors; it changes now and then
+let AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+
+func number_() { let s = ""; try { s = http.get("https://soundcloud.com/", headers: ["User-Agent": AGENT], wait: 20).text } catch e { throw t("SoundCloud cannot be reached") }
+    let n = s.has("\"apiClient\"") ? s.after("\"apiClient\"").after("\"id\":\"").before("\"") : ""; if n == "" or n.count > 64 { throw t("SoundCloud does not answer") }; number = n }
+func api(p, q = [:], full = false, last = false) {
+    if number == "" { number_() }; let u = full ? p : "https://api-v2.soundcloud.com/" + p; let j = u.has("?") ? "&" : "?"
+    for k, v in q { u += j + k + "=" + str(v).url(); j = "&" }; let r = none
+    try { r = http.get(u + j + "client_id=" + number, headers: ["User-Agent": AGENT, "Origin": "https://soundcloud.com", "Referer": "https://soundcloud.com/"], wait: 15) } catch e { throw t("SoundCloud cannot be reached") }
+    if r.status == 401 and not last { number_(); return api(p, q, full, true) }
+    if not r.ok { throw r.status == 404 ? t("SoundCloud does not have this any more") : r.status == 429 ? t("SoundCloud asks to wait a moment") : r.status in [401, 403] ? t("SoundCloud gives this only on its own site") : t("SoundCloud does not answer") }
+    return (try r.text.json()) ?? [:]
+}
+func art(u, z = 300) { let u = u ?? ""; for k in ["-large.", "-original.", "-t500x500.", "-t300x300.", "-t200x200.", "-t67x67."] { if u.has(k) { return u.replace(k, "-t" + str(z) + "x" + str(z) + ".") } }; return u }
+func face_of(u, z = 200) { return (u?.avatar_url ?? "").has("default_avatar") ? "" : art(u?.avatar_url, z) }
+func user(u) { return [kind: "user", id: u.id, who: u.username ?? "", face: face_of(u), fans: u.followers_count ?? 0, songs: u.track_count ?? 0, sure: u.verified == true, place: [u.city, u.country_code].filter({ (it ?? "") != "" }).join(", "), url: u.permalink_url] }
+func track(x) { let u = x.user ?? [:]; return [kind: "track", id: x.id, title: x.title ?? "", who: u.username ?? "", whoId: u.id, by: x.publisher_metadata?.artist ?? "", pic: art(x.artwork_url ?? u.avatar_url), long: (x.full_duration ?? x.duration ?? 0) / 1000, plays: x.playback_count ?? 0, likes: x.likes_count ?? 0, words: x.comment_count ?? 0, wave: x.waveform_url ?? "", genre: x.genre ?? "", at: x.display_date ?? x.created_at, part: x.policy == "SNIP", shut: x.policy == "BLOCK" or x.streamable == false, url: x.permalink_url ?? ""] }
+func batch(p) { let u = p.user ?? [:]; let l = p.tracks ?? []; return [kind: "list", id: str(p.id ?? p.urn ?? ""), title: p.title ?? p.short_title ?? "", who: u.username ?? "", whoId: u.id, pic: art(p.artwork_url ?? p.calculated_artwork_url ?? l.find({ (it.artwork_url ?? "") != "" })?.artwork_url ?? u.avatar_url), count: p.track_count ?? l.count, long: (p.duration ?? 0) / 1000, album: p.is_album == true, likes: p.likes_count ?? 0, about: p.description ?? "", url: p.permalink_url ?? ""] }
+func any_(x) { if x == none { return none }; let k = x.kind; if k == "track" { return track(x) }; if k == "user" { return user(x) }; if k in ["playlist", "system-playlist"] { return batch(x) }; return x.track != none ? track(x.track) : x.playlist != none ? batch(x.playlist) : none }
+func all_(l) { return (l ?? []).map({ any_(it) }).filter({ it != none }) }
+/// Playlists come with only the first songs written out; the others by their numbers.
+func full_(l) { let got = [:]; for x in l { if x.title != none { got[str(x.id)] = x } }; for c in l.filter({ it.title == none }).chunks(50) { for x in api("tracks", [ids: c.map({ str(it.id) }).join(",")]) { got[str(x.id)] = x } }; return l.filter({ got[str(it.id)] != none }).map({ track(got[str(it.id)]) }) }
+func songs_(k) { return (api("charts", [kind: k, genre: "soundcloud:genres:all-music", limit: 30]).collection ?? []).filter({ it.track != none }).map({ track(it.track) }) }
+
+func sc(what, q = [:]) {
+    if what == "home" { let r = [sets: [], new: (try songs_("trending")) ?? [], top: (try songs_("top")) ?? []]; let l = r.new.empty and r.top.empty ? api("mixed-selections", [limit: 12]) : try api("mixed-selections", [limit: 12]); for s in l?.collection ?? [] { let i = all_(s.items?.collection); if not i.empty { r.sets.add([title: s.title ?? "", about: s.description ?? "", list: i]) } }; return r }
+    if what == "search" { let r = (q.next ?? "") != "" ? api(q.next, full: true) : api("search" + ((q.k ?? "") != "" ? "/" + q.k : ""), [q: q.q, limit: 30]); return [list: all_(r.collection), next: r.next_href] }
+    if what == "words" { return (api("search/queries", [q: q.q, limit: 8]).collection ?? []).map({ it.output }) }
+    if what == "of" { let i = str(q.i); let p = [tracks: "users/" + i + "/tracks", top: "users/" + i + "/toptracks", albums: "users/" + i + "/albums", lists: "users/" + i + "/playlists_without_albums", again: "stream/users/" + i + "/reposts", likes: "users/" + i + "/likes"][q.k]; let r = (q.next ?? "") != "" ? api(q.next, full: true) : api(p, [limit: 30]); return [list: all_(r.collection), next: r.next_href] }
+    if what == "who" { let i = str(q.i); let u = api("users/" + i); let r = user(u); r.face = face_of(u, 500); r.wide = u.visuals?.visuals?.first?.visual_url ?? ""; r.about = u.description ?? ""; r.links = ((try api("users/soundcloud:users:" + i + "/web-profiles")) ?? []).filter({ (it.url ?? "").starts("https://") }).map({ w in [name: w.title ?? w.network, url: w.url] }); return r }
+    if what == "list" { let i = str(q.i); let p = api((i.starts("soundcloud:") ? "system-playlists/" : "playlists/") + i); let r = batch(p); r.list = full_(p.tracks ?? []); return r }
+    if what == "look" { return any_(api("resolve", [url: q.u])) }
+    if what == "like" { return all_(api("tracks/" + str(q.i) + "/related", [limit: 20]).collection) }
+    if what == "wave" { let n = q.n ?? 150; if not (q.u ?? "").starts("https://wave.sndcdn.com/") { return [] }; let s = http.get(q.u.replace(".png", ".json"), headers: ["User-Agent": AGENT], wait: 12).text.json().samples; let top = max(1, s.max() ?? 1); let k = s.count / n; let o = []; for i in 0..n { let a = floor(i * k); let b = max(a + 1, floor((i + 1) * k)); let m = 0; for j in a..b { m += s[j] ?? 0 }; let v = m / (b - a) / top; o.add(v * sqrt(v)) }; return o }
+    if what == "said" { return (api("tracks/" + str(q.i) + "/comments", [threaded: 0, filter_replies: 0, limit: 100]).collection ?? []).filter({ it.user != none }).map({ c in [id: c.id, at: (c.timestamp ?? 0) / 1000, text: c.body ?? "", when: c.created_at, who: c.user.username ?? "", whoId: c.user.id, face: face_of(c.user, 120)] }) }
+    if what == "play" { let x = api("tracks/" + str(q.i)); let l = (x.media?.transcodings ?? []).filter({ it.format?.protocol in ["progressive", "hls"] }).sortBy({ (it.quality == "hq" ? 0 : 8) + (it.format.protocol == "progressive" ? 0 : 4) + (it.preset.has("aac") ? 0 : 2) + (it.preset.has("opus") ? 1 : 0) }); if l.empty { throw t("SoundCloud plays this only on its own site") }; let bad = t("SoundCloud plays this only on its own site")
+        for c in l.take(3) { let r = none; try { r = api(c.url, [track_authorization: x.track_authorization ?? ""], true) } catch e { bad = str(e) }; if (r?.url ?? "") != "" { return [url: r.url, part: c.snipped == true, how: c.preset, track: track(x), about: x.description ?? "", tags: []] } }; throw bad }
+}
+
+// What the person keeps: on this phone, and nowhere else
+save me_ = [volume: 80, on: true, mix: false, again: "no", wide: false]
+save likes = []          // songs
+save mates = []          // whom one follows
+save mine = []           // playlists of one's own: id, title, songs
+save kept = []           // playlists and albums of others
+save past = []
+
+func liked(s) { return s != none and likes.some({ it.id == s.id }) }
+func like_(s) { if liked(s) { likes.removeWhere({ it.id == s.id }) } else { likes.insert(0, s.copy()); hint_("In your likes", "heart.fill") } }
+func mate(u) { return mates.some({ it.id == u.id }) }
+func mate_(u) { if mate(u) { mates.removeWhere({ it.id == u.id }) } else { mates.insert(0, [kind: "user", id: u.id, who: u.who, face: u.face, fans: u.fans, sure: u.sure]); hint_(t("You follow {}", u.who), "user-check") } }
+func has_(p) { return kept.some({ it.id == p.id }) }
+func keep_(p) { if has_(p) { kept.removeWhere({ it.id == p.id }) } else { kept.insert(0, [kind: "list", id: p.id, title: p.title, who: p.who, whoId: p.whoId, pic: p.pic, count: p.count, album: p.album]); hint_("In your library", "check") } }
+func make_(n, s = none) { let n = n.trim(); if n == "" { return }; let p = [kind: "own", id: "own" + str(now()), title: n, songs: s == none ? [] : [s.copy()]]; mine.insert(0, p); form = none; hint_("Made", "check"); if s == none { go_([kind: "own", id: p.id]) } }
+func put_(p, s) { form = none; if p.songs.some({ it.id == s.id }) { hint_("It is in there already", "info"); return }; p.songs.add(s.copy()); mine = mine; hint_(t("Added to {}", p.title), "check") }
+func off_(p, s) { p.songs.removeWhere({ it.id == s.id }); mine = mine }
+func short_(n) { let n = n ?? 0; let s = { v in v >= 100 ? str(round(v)) : (app.lang == "en" ? str(round(v, to: 1)) : str(round(v, to: 1)).replace(".", ",")) }; return n >= 1000000 ? t("{}M", s(n / 1000000)) : n >= 1000 ? t("{}K", s(n / 1000)) : str(n) }
