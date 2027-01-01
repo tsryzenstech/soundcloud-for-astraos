@@ -2,7 +2,7 @@
 // is brought into the same shape as on computers (bin/engine.py there).
 state broken = ""
 save number = ""         // the one that SoundCloud gives to visitors; it changes now and then
-let AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+let AGENT = "soundcloud-for-astraos/" + app.version
 
 func number_() { let s = ""; try { s = http.get("https://soundcloud.com/", headers: ["User-Agent": AGENT], wait: 20).text } catch e { throw t("SoundCloud cannot be reached") }
     let n = s.has("\"apiClient\"") ? s.after("\"apiClient\"").after("\"id\":\"").before("\"") : ""; if n == "" or n.count > 64 { throw t("SoundCloud does not answer") }; number = n }

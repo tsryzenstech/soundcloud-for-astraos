@@ -16,6 +16,8 @@ func open_(e) { if e.kind == "user" { go_([kind: "user", id: e.id]) } else if e.
 func play_(e, l = none) { if e.kind == "track" { start_(l == none ? [e] : l, e) } else if e.kind == "own" { start_(e.songs, none, e.title) } else if e.kind == "list" { hint_("One moment…", "music-notes"); spawn { try { let r = sc("list", [i: e.id]); start_(r.list, none, e.title) } catch x { hint_(str(x), "warning.fill", true) } } } }
 func load_(p) { try {
     if p.kind == "home" { if first_ == none or now() - first_.at > 900 { let r = sc("home"); r.at = now(); first_ = r } }
+    else if p.kind == "feed" { feed_() }
+    else if p.kind == "kind" { if p.list == none { p.list = ofKind(p.id); trail = trail } }
     else if p.kind == "find" { if p.list == none { let r = sc("search", [q: p.q, k: p.how ?? ""]); p.list = r.list; p.next = r.next; trail = trail } }
     else if p.kind == "list" { if p.list == none { let r = sc("list", [i: p.id]); p.head = r; p.list = r.list; trail = trail } }
     else if p.kind == "user" { if p.head == none or p.head.about == none { p.head = sc("who", [i: p.id]); trail = trail; tab(p, "top") } }
@@ -24,7 +26,7 @@ func tab(p, k) { p.tab = k; p.list = none; p.next = none; trail = trail; if k ==
 func more_(p) { if p.next == none or p.busy == true { return }; p.busy = true; spawn { let n = p.next; let r = try sc(p.kind == "find" ? "search" : "of", [next: n, q: "", i: p.id ?? 0, k: p.tab ?? "tracks"]); if p.next == n { p.next = r?.next; p.list = p.list + (r?.list ?? []).filter({ x in not p.list.some({ it.id == x.id }) }) }; p.busy = false; trail = trail } }
 func seek_(s) { let q = s.trim(); words_ = []; asked_ = ""; if q == "" { return }
     if q.has("soundcloud.com/") { spawn { try { let e = sc("look", [u: q.starts("http") ? q : "https://" + q]); find = ""; if e.kind == "track" { start_([e], e); go_([kind: "song"]) } else { open_(e) } } catch e { hint_(str(e), "warning.fill", true) } }; return }
-    find = q; let how = here().kind == "find" ? here().how : ""; if here().kind in ["find", "search"] { trail.pop() }; go_([kind: "find", q: q, how: how]) }
+    find = q; asked1(q); let how = here().kind == "find" ? here().how : ""; if here().kind in ["find", "search"] { trail.pop() }; go_([kind: "find", q: q, how: how]) }
 func think_(s) { asked_ = s; if s.trim().count < 2 { words_ = []; return }; spawn { sleep(0.2); if asked_ != s { return }; let r = try sc("words", [q: s.trim()]); if asked_ == s { words_ = r ?? [] } } }
 
 func spell_(s) { let m = round(s / 60); return m >= 60 ? t("{} h {} min", floor(m / 60), m % 60) : t("{} min", m) }
@@ -54,7 +56,7 @@ component homePage() { let p = here(); let f = first_; column(gap: 0, align: .fi
 component searchPage(p) { let x = p; column(gap: 0, align: .fill) {
     row(gap: 6) { stack { symbol("caret-left.bold", 19) }.size(38, 46).press(0.86).onTap { back() }; row(gap: 10) { symbol("magnifying-glass", 18).color(.text2); field($find, hint: "Songs, artists, playlists", bare: true, size: 16, onChange: { v in find = v; think_(v) }, onEnter: { v in seek_(find) }).id("find").fillWidth(); if find != "" { stack { symbol("x-circle.fill", 18).color(.text2) }.size(28, 28).onTap { find = ""; words_ = [] } } }.padding(15, 0).height(46).round(23).background(.field).fillWidth() }.padding(left: 8, right: 14, top: app.top + 6, bottom: 6)
     if not words_.empty { scroll { column(gap: 0, align: .fill) { for s in words_ { let q = s; row(gap: 14) { symbol("magnifying-glass", 16).color(.text2); text((s), 15.5).lines(1).fillWidth(); symbol("arrow-up-left", 16).color(.text2) }.padding(18, 13).press(0.98).onTap { seek_(q) }.id(s) } }.padding(bottom: low_()) }.fill().id("words") }
-    else if p.kind == "search" { nothing("magnifying-glass", "What are you looking for?", "") }
+    else if p.kind == "search" { asksPage() }
     else { scroll(across: true) { row(gap: 8) { gap(6); for h in HOWS { let k = h[0]; pill_(t(h[1]), (p.how ?? "") == k, { x.how = k; x.list = none; x.next = none; x.wrong = none; trail = trail; spawn { load_(x) } }) }; gap(6) } }.height(46)
         if p.wrong != none { wrongs_(p) } else if p.list == none { wait_() } else if p.list.empty { nothing("magnifying-glass", t("Nothing was found for “{}”", p.q), "Look at how it is written, or use fewer words.") } else { scroll { mixed_(p).padding(bottom: low_()) }.fill().id("f" + p.q + (p.how ?? "")) } }
 }.fill() }
@@ -93,7 +95,7 @@ component songPage() { let s = song; if s == none { nothing("music-notes", "Noth
     stack { stack { if s.pic != "" { photo(art(s.pic, 67)).fill().scale(1.5) } }.fill().background(#3a1500).id("b" + str(s.id)).enter(.fade); stack { gap() }.fill().background(gradient(#00000070, #00000060, #000000c8))
         column(gap: 0, align: .fill) {
             row(gap: 0) { stack { symbol("caret-down.bold", 21).color(#ffffff) }.size(46, 46).press(0.86).onTap { back() }; text(from_, 13).weight(620).color(#ffffffc0).lines(1).center().fillWidth(); stack { symbol("dots-three.bold", 23).color(#ffffff) }.size(46, 46).press(0.86).menu { songMenu(song) } }.padding(left: 8, right: 8, top: app.top + 4)
-            gap(); row { gap(); stack { art_(big, z, 20).shadow(40, 18, #00000080) }.scale(player.paused and not loads ? 0.88 : 1).spring("bouncy").id("p" + str(s.id)).enter(.pop); gap() }; gap()
+            gap(); row { gap(); stack { art_(big, z, 20).shadow(40, 18, #00000080) }.scale(player.paused and not loads ? 0.88 : 1).offset(coverAt[0], coverAt[1]).spring("bouncy").id("p" + str(s.id)).enter(.pop).onDrag { d in cover_(d) }; gap() }; gap()
             column(gap: 14, align: .fill) {
                 row(gap: 10) { column(gap: 3, align: .start) { text((s.title), 21).weight(760).color(#ffffff).lines(2); text((s.who), 15.5).weight(550).color(#ffffffc8).lines(1).press(0.97).onTap { go_([kind: "user", id: song.whoId]) } }.fillWidth(); let on = liked(s); stack { symbol(on ? "heart.fill" : "heart", 25).color(on ? ORANGE : #ffffff).id(on ? "y" : "n").enter(.pop) }.size(46, 46).press(0.8).onTap { like_(song) } }
                 stack { waves_(ww, 78, 3, true) }.size(ww, 78)

@@ -37,6 +37,9 @@ Of songs that SoundCloud gives only as previews, it plays the preview and says s
 There [ExoPlayer](https://developer.android.com/media/media3) (AndroidX Media3, Apache-2.0) plays, as part of the player that astraOS
 puts around the app.
 
+Since 1.2: a feed of what those one follows put there last, music by its genre, the last searches, a sleep timer, and a cover
+that is moved to the side for another song and down to close it.
+
 ## Building
 
     bash pack.sh OUT.apkg KEY

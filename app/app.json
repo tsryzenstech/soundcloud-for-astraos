@@ -1,7 +1,7 @@
 {
   "id": "soundcloud-for-astraos",
   "name": "SoundCloud (for astraOS)",
-  "version": "1.1",
+  "version": "1.2",
   "author": "ryzen's tech!",
   "about": "SoundCloud on astraOS, drawn anew: search, charts, artists, playlists, waveforms with comments, likes and playlists of your own, without an account. Unofficial app, not affiliated with SoundCloud. On computers it finds the music with yt-dlp.",
   "icon": "icon.png",
