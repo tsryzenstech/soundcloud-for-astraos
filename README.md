@@ -15,7 +15,7 @@ SoundCloud on [astraOS](https://github.com/tnuproject/astraos), drawn by astraOS
 - What is new and in demand, the playlists of SoundCloud's editors, profiles with their songs, albums and reposts.
 - The **waves** of every song, with what listeners wrote at their second.
 - A queue, shuffle, repeat, similar songs when the list ends, the media keys and the Control Center of astraOS.
-- **Likes, playlists of your own, a library, following and history**, kept on this computer. There is no sign-in.
+- **Likes, playlists of your own, a library, following and history**, kept on this device; on phones one can sign in instead.
 
 ## Good to know
 
@@ -39,6 +39,15 @@ puts around the app.
 
 Since 1.2: a feed of what those one follows put there last, music by its genre, the last searches, a sleep timer, and a cover
 that is moved to the side for another song and down to close it.
+
+Since 1.3 one can sign in, on the page of SoundCloud itself within the app: then the feed, the likes, the playlists and whom one
+follows are those of the account, comments and reposts go there, and songs of a subscription play whole. Notices, messages,
+uploading and following are pages of SoundCloud in the app. The app never sees the password; SoundCloud's terms do not provide
+for other apps doing this. Without an account everything stays on the phone, as before.
+
+## Links
+
+Addresses of `soundcloud.com` that are tapped in another app open here: a song plays, a playlist or a profile opens.
 
 ## Building
 

@@ -1,3 +1,6 @@
 {
+  "about": "SoundCloud on astraOS, drawn anew: search, charts, artists, playlists, waveforms with comments; with your own account your feed, likes, playlists and comments, or without one everything kept on this phone. Unofficial app, not affiliated with SoundCloud.",
+  "accounts": ["soundcloud.com"],
+  "asks": "late",
   "player": "stream"
 }

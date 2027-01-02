@@ -26,7 +26,7 @@ func full_(l) { let got = [:]; for x in l { if x.title != none { got[str(x.id)] 
 func songs_(k) { return (api("charts", [kind: k, genre: "soundcloud:genres:all-music", limit: 30]).collection ?? []).filter({ it.track != none }).map({ track(it.track) }) }
 
 func sc(what, q = [:]) {
-    if what == "home" { let r = [sets: [], new: (try songs_("trending")) ?? [], top: (try songs_("top")) ?? []]; let l = r.new.empty and r.top.empty ? api("mixed-selections", [limit: 12]) : try api("mixed-selections", [limit: 12]); for s in l?.collection ?? [] { let i = all_(s.items?.collection); if not i.empty { r.sets.add([title: s.title ?? "", about: s.description ?? "", list: i]) } }; return r }
+    if what == "home" { let r = [sets: [], new: (try songs_("trending")) ?? [], top: (try songs_("top")) ?? []]; let l = r.new.empty and r.top.empty ? best_("home", "mixed-selections", [limit: 12]) : try best_("home", "mixed-selections", [limit: 12]); for s in l?.collection ?? [] { let i = all_(s.items?.collection); if not i.empty { r.sets.add([title: s.title ?? "", about: s.description ?? "", list: i]) } }; return r }
     if what == "search" { let r = (q.next ?? "") != "" ? api(q.next, full: true) : api("search" + ((q.k ?? "") != "" ? "/" + q.k : ""), [q: q.q, limit: 30]); return [list: all_(r.collection), next: r.next_href] }
     if what == "words" { return (api("search/queries", [q: q.q, limit: 8]).collection ?? []).map({ it.output }) }
     if what == "of" { let i = str(q.i); let p = [tracks: "users/" + i + "/tracks", top: "users/" + i + "/toptracks", albums: "users/" + i + "/albums", lists: "users/" + i + "/playlists_without_albums", again: "stream/users/" + i + "/reposts", likes: "users/" + i + "/likes"][q.k]; let r = (q.next ?? "") != "" ? api(q.next, full: true) : api(p, [limit: 30]); return [list: all_(r.collection), next: r.next_href] }
@@ -36,8 +36,8 @@ func sc(what, q = [:]) {
     if what == "like" { return all_(api("tracks/" + str(q.i) + "/related", [limit: 20]).collection) }
     if what == "wave" { let n = q.n ?? 150; if not (q.u ?? "").starts("https://wave.sndcdn.com/") { return [] }; let s = http.get(q.u.replace(".png", ".json"), headers: ["User-Agent": AGENT], wait: 12).text.json().samples; let top = max(1, s.max() ?? 1); let k = s.count / n; let o = []; for i in 0..n { let a = floor(i * k); let b = max(a + 1, floor((i + 1) * k)); let m = 0; for j in a..b { m += s[j] ?? 0 }; let v = m / (b - a) / top; o.add(v * sqrt(v)) }; return o }
     if what == "said" { return (api("tracks/" + str(q.i) + "/comments", [threaded: 0, filter_replies: 0, limit: 100]).collection ?? []).filter({ it.user != none }).map({ c in [id: c.id, at: (c.timestamp ?? 0) / 1000, text: c.body ?? "", when: c.created_at, who: c.user.username ?? "", whoId: c.user.id, face: face_of(c.user, 120)] }) }
-    if what == "play" { let x = api("tracks/" + str(q.i)); let l = (x.media?.transcodings ?? []).filter({ it.format?.protocol in ["progressive", "hls"] }).sortBy({ (it.quality == "hq" ? 0 : 8) + (it.format.protocol == "progressive" ? 0 : 4) + (it.preset.has("aac") ? 0 : 2) + (it.preset.has("opus") ? 1 : 0) }); if l.empty { throw t("SoundCloud plays this only on its own site") }; let bad = t("SoundCloud plays this only on its own site")
-        for c in l.take(3) { let r = none; try { r = api(c.url, [track_authorization: x.track_authorization ?? ""], true) } catch e { bad = str(e) }; if (r?.url ?? "") != "" { return [url: r.url, part: c.snipped == true, how: c.preset, track: track(x), about: x.description ?? "", tags: []] } }; throw bad }
+    if what == "play" { let x = api("tracks/" + str(q.i)); let whole = acc != none and x.policy == "SNIP"; if whole { x = best_("track", "tracks/" + str(q.i)) }; let l = (x.media?.transcodings ?? []).filter({ it.format?.protocol in ["progressive", "hls"] }).sortBy({ (it.quality == "hq" ? 0 : 8) + (it.format.protocol == "progressive" ? 0 : 4) + (it.preset.has("aac") ? 0 : 2) + (it.preset.has("opus") ? 1 : 0) }); if l.empty { throw t("SoundCloud plays this only on its own site") }; let bad = t("SoundCloud plays this only on its own site")
+        for c in l.take(3) { let r = none; try { r = whole ? best_("media", c.url, [track_authorization: x.track_authorization ?? ""]) : api(c.url, [track_authorization: x.track_authorization ?? ""], true) } catch e { bad = str(e) }; if (r?.url ?? "") != "" { return [url: r.url, part: c.snipped == true, how: c.preset, track: track(x), about: x.description ?? "", tags: []] } }; throw bad }
 }
 
 // What the person keeps: on this phone, and nowhere else
@@ -48,8 +48,8 @@ save mine = []           // playlists of one's own: id, title, songs
 save kept = []           // playlists and albums of others
 save past = []
 
-func liked(s) { return s != none and likes.some({ it.id == s.id }) }
-func like_(s) { if liked(s) { likes.removeWhere({ it.id == s.id }) } else { likes.insert(0, s.copy()); hint_("In your likes", "heart.fill") } }
+func liked(s) { return s != none and (acc != none ? hearts_.has(s.id) : likes.some({ it.id == s.id })) }
+func like_(s) { if acc != none { heart_(s); return }; if liked(s) { likes.removeWhere({ it.id == s.id }) } else { likes.insert(0, s.copy()); hint_("In your likes", "heart.fill") } }
 func mate(u) { return mates.some({ it.id == u.id }) }
 func mate_(u) { if mate(u) { mates.removeWhere({ it.id == u.id }) } else { mates.insert(0, [kind: "user", id: u.id, who: u.who, face: u.face, fans: u.fans, sure: u.sure]); hint_(t("You follow {}", u.who), "user-check") } }
 func has_(p) { return kept.some({ it.id == p.id }) }

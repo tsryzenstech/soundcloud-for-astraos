@@ -2,13 +2,15 @@ app "SoundCloud (for astraOS)"
 // The same client, laid out for a phone. It is not made by SoundCloud.
 state remark = none
 
-on start { player.over = { if sleeps == 0 { sleeps = none; player.pause() } else { over_() } }; spawn { let p = here(); load_(p) } }
+on start { player.over = { if sleeps == 0 { sleeps = none; player.pause() } else { over_() } }; pageStart(); spawn { let p = here(); load_(p); take_() } }
+on news(what) { pageNews(what) }
 on quit { player.close(); app.live(none) }
-on open(l) { for f in l { if str(f).starts("http") { seek_(str(f)) } } }
-every 1 { tick_(); doze_() }
+on open(l) { for f in l { if str(f).starts("http") { closePage(); seek_(str(f)) } } }
+every 1 { tick_(); doze_(); pageTick() }
 func hint_(s, sym = "check", bad = false) { remark = [text: t(s), at: now(), sym: sym, bad: bad] }
 
 component settingsPage() { column(gap: 0, align: .fill) { top_(t("Settings")); scroll { column(gap: 18, align: .fill) {
+    accountGroup()
     group("Playing") { setting("Go on with similar songs", sub: "When the list has come to its end.") { toggle($me_.on) } }
     group("On this phone") { setting("Your things", sub: t("{} likes, {} playlists, {} profiles", likes.count, mine.count + kept.count, mates.count)) { button("Forget…", style: .red, disabled: likes.empty and mine.empty and kept.empty and mates.empty and past.empty) { if confirm("Forget everything?", "Likes, playlists, profiles and the history go from this phone. This cannot be undone.", yes: "Forget", red: true) { likes = []; mine = []; kept = []; mates = []; past = [] } } } }
     infoBody()
@@ -17,7 +19,8 @@ let WHAT = [
     ["Not affiliated", "This is not an official app. SoundCloud neither made, approves nor supports it. “SoundCloud” and its logo are trademarks of SoundCloud Global Limited & Co. KG and only say which service the app shows."],
     ["How it finds the music", "SoundCloud gives its interface for other programs only to paying artists. This app reads what the site gives to every visitor. The terms of SoundCloud do not provide for that: whoever uses the app decides that for themselves."],
     ["Previews", "Of some songs SoundCloud gives only thirty seconds to those without a subscription. The app shows that and gets around none of it. It saves no music."],
-    ["What stays here", "Likes, playlists, profiles and the history are kept on this phone. There is no sign-in, and nothing of it goes to SoundCloud."],
+    ["With your account", "You sign in on the page of SoundCloud, within this app, and a quiet page of SoundCloud then asks for your feed, likes and playlists. SoundCloud's terms do not provide for other apps doing that: whether you use it is up to you."],
+    ["What stays here", "Without an account likes, playlists, profiles and the history are kept on this phone, and nothing of it goes to SoundCloud."],
     ["Free software", "GNU GPL 3 or later. The icon belongs to SoundCloud."]]
 component fact(name, words_) { column(gap: 3, align: .start) { text(name, 12.5).weight(600); text(words_, 12.5).color(.text2) }.fillWidth() }
 component infoBody() { column(gap: 14, align: .fill) {
@@ -26,9 +29,9 @@ component infoBody() { column(gap: 14, align: .fill) {
     for l in [["Source of this app", "https://github.com/tsryzenstech/soundcloud-for-astraos"], ["SoundCloud", "https://soundcloud.com"], ["Terms of SoundCloud", "https://soundcloud.com/terms-of-use"]] { row(gap: 9) { symbol("arrow-square-out", 16).color(.text2); text(l[0], 13) }.padding(10, 7).press(0.97).onTap { app.open(l[1]) } }
 } }
 component sheets_() { let f = form
-    if f.k == "sleep" { sleepSheet() } else if f.k == "new" or f.k == "name" { let ok = { if f.k == "new" { make_(f.name, f.s) } else if f.name.trim() != "" { f.p.title = f.name.trim(); mine = mine; form = none } }; sheet(close: { form = none }, width: 380) { heading(f.k == "new" ? "New playlist" : "Rename"); field($f.name, hint: "Its name", onEnter: { ok() }).focus().id("name"); row(gap: 9) { gap(); button("Cancel", style: .plain) { form = none }; button(f.k == "new" ? "Create" : "Rename", style: .main, disabled: f.name.trim() == "") { ok() } } } }
+    if f.k == "sleep" { sleepSheet() } else if f.k == "sign" { sheet(close: { form = none }) { signCard(t("Sign in to SoundCloud"), t("Your feed, likes, playlists and comments belong to your account.")) } } else if f.k == "newIn" { sheet(close: { form = none }, width: 380) { heading("New playlist"); field($f.name, hint: "Its name", onEnter: { makeIn(f.name, f.s, f.open == true) }).focus().id("name"); row { text("Everybody can see it", 15).fillWidth(); toggle(f.open == true) { v in f.open = v; form = f } }.padding(2, 6); row(gap: 9) { gap(); button("Cancel", style: .plain) { form = none }; button("Create", style: .main, disabled: f.name.trim() == "") { makeIn(f.name, f.s, f.open == true) } } } } else if f.k == "new" or f.k == "name" { let ok = { if f.k == "new" { make_(f.name, f.s) } else if f.name.trim() != "" { f.p.title = f.name.trim(); mine = mine; form = none } }; sheet(close: { form = none }, width: 380) { heading(f.k == "new" ? "New playlist" : "Rename"); field($f.name, hint: "Its name", onEnter: { ok() }).focus().id("name"); row(gap: 9) { gap(); button("Cancel", style: .plain) { form = none }; button(f.k == "new" ? "Create" : "Rename", style: .main, disabled: f.name.trim() == "") { ok() } } } }
     else { sheet(close: { form = none }, width: 400) { heading("Add to a playlist"); row(gap: 12) { art_(f.s.pic, 46, 6); column(gap: 2, align: .start) { text((f.s.title), 14).weight(600).lines(1); text((f.s.who), 12.5).color(.text2).lines(1) }.fillWidth() }
-        scroll { column(gap: 1, align: .fill) { row(gap: 12) { stack { symbol("plus", 18) }.size(42, 42).round(7).background(.field); text("New playlist…", 14).weight(550).fillWidth() }.padding(8, 5).round(9).hover().press(0.98).onTap { form = [k: "new", s: f.s, name: ""] }; for p in mine { let y = p; row(gap: 12) { cover4(p, 42); column(gap: 2, align: .start) { text((p.title), 14).weight(550).lines(1); text(t("{} songs", p.songs.count), 12).color(.text2) }.fillWidth() }.padding(8, 5).round(9).hover().press(0.98).onTap { put_(y, f.s) }.id(p.id) } } }.maxHeight(320) } } }
+        scroll { column(gap: 1, align: .fill) { row(gap: 12) { stack { symbol("plus", 18) }.size(42, 42).round(7).background(.field); text("New playlist…", 14).weight(550).fillWidth() }.padding(8, 5).round(9).hover().press(0.98).onTap { form = [k: acc != none ? "newIn" : "new", s: f.s, name: ""] }; for p in acc == none ? [] : lists_ ?? [] { let y = p; row(gap: 12) { art_(p.pic, 42, 7, "playlist"); column(gap: 2, align: .start) { text((p.title), 14).weight(550).lines(1); text(t("{} songs", p.count), 12).color(.text2) }.fillWidth(); symbol("soundcloud-logo.fill", 18).color(ORANGE) }.padding(8, 5).round(9).hover().press(0.98).onTap { putIn(y, f.s) }.id("in" + str(p.id)) }; for p in mine { let y = p; row(gap: 12) { cover4(p, 42); column(gap: 2, align: .start) { text((p.title), 14).weight(550).lines(1); text(t("{} songs", p.songs.count), 12).color(.text2) }.fillWidth() }.padding(8, 5).round(9).hover().press(0.98).onTap { put_(y, f.s) }.id(p.id) } } }.maxHeight(320) } } }
 
 /// Where one can go: always under the thumb.
 component foot_() { let p = trail[1] ?? trail[0]; let k = p.kind
@@ -36,11 +39,12 @@ component foot_() { let p = trail[1] ?? trail[0]; let k = p.kind
         column(gap: 2, align: .center) { symbol(on ? x[0] + ".fill" : x[0], 21).color(on ? ORANGE : .text); text(t(x[1]), 9.5).weight(on ? 700 : 600).color(on ? .text : .text2).lines(1, fit: true) }.fillWidth().press(0.88).onTap { root_(to) } } }.padding(8, 0).height(60).round(30).glass(.panel).border(.line, 1).shadow(24, 10, #00000040).maxWidth(480) }.padding(left: 14, right: 14, bottom: app.bottom + 4) }
 
 window main "SoundCloud (for astraOS)", width: 384, height: 832 { let p = here(); let k = p.kind
-    if form != none { app.back { form = none } } else if trail.count > 1 { app.back { back() } }
+    if frame != none { app.back { pageBack() } } else if form != none { app.back { form = none } } else if trail.count > 1 { app.back { back() } }
     stack {
-        stack { if k == "home" { homePage() } else if k == "feed" { feedPage(p) } else if k == "kind" { kindPage(p) } else if k in ["search", "find"] { searchPage(p) } else if k == "list" { listPage(p) } else if k == "own" { ownPage(p) } else if k == "user" { userPage(p) } else if k == "likes" { ownList(t("Likes"), likes, "heart", "There is nothing here yet", "Press the heart at a song you like.") } else if k == "past" { ownList(t("History"), past, "clock-counter-clockwise", "There is nothing here yet", "") } else if k == "library" { libraryPage() } else if k == "mates" { matesPage() } else if k == "song" { songPage() } else if k == "words" { wordsPage() } else if k == "queue" { queuePage() } else { settingsPage() } }.fill().id(k in ["search", "find"] ? "search" : k + str(p.id ?? "")).enter(k == "song" ? .up : .fade)
+        stack { if k == "home" { homePage() } else if k == "feed" { feedPage(p) } else if k == "kind" { kindPage(p) } else if k in ["search", "find"] { searchPage(p) } else if k == "list" { listPage(p) } else if k == "own" { ownPage(p) } else if k == "user" { userPage(p) } else if k == "likes" and acc != none { likesPage(p) } else if k == "likes" { ownList(t("Likes"), likes, "heart", "There is nothing here yet", "Press the heart at a song you like.") } else if k == "past" { ownList(t("History"), past, "clock-counter-clockwise", "There is nothing here yet", "") } else if k == "library" { libraryPage() } else if k == "mates" and acc != none { folkPage(p) } else if k == "mates" { matesPage() } else if k == "song" { songPage() } else if k == "words" { wordsPage() } else if k == "queue" { queuePage() } else { settingsPage() } }.fill().id(k in ["search", "find"] ? "search" : k + str(p.id ?? "")).enter(k == "song" ? .up : .fade)
         if k != "song" { column(gap: 0, align: .fill) { gap(); if song != none { stack { tune_() }.padding(left: 14, right: 14, bottom: 8).enter(.up).exit(.down) }; foot_() }.fill() }
-        if form != none { sheets_() }
+        if form != none and frame == none { sheets_() }
+        if frame != none { stack { pageOver(win.width, win.height) }.fill().background(.window).enter(.up).exit(.down) }
         if remark != none { toast().at(0.5, 0).offset(0, app.top + 8).enter(.down).exit(.fade) }
     }.fill().bare(edges: true).background(.window)
 }

@@ -1,12 +1,13 @@
 {
   "id": "soundcloud-for-astraos",
   "name": "SoundCloud (for astraOS)",
-  "version": "1.2",
+  "version": "1.3",
   "author": "ryzen's tech!",
   "about": "SoundCloud on astraOS, drawn anew: search, charts, artists, playlists, waveforms with comments, likes and playlists of your own, without an account. Unofficial app, not affiliated with SoundCloud. On computers it finds the music with yt-dlp.",
   "icon": "icon.png",
   "category": "media",
   "words": ["soundcloud", "music", "songs", "audio", "tracks", "playlist", "player"],
   "allow": ["programs", "network"],
-  "system": "27.1"
+  "system": "27.1",
+  "links": ["soundcloud.com"]
 }

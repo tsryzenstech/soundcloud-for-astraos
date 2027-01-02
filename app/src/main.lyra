@@ -3,6 +3,8 @@ app "SoundCloud (for astraOS)"
 state remark = none
 
 on start { player.over = { over_() }; begin_(); spawn { let p = here(); load_(p) } }
+on open(l) { for f in l { if str(f).starts("http") { linked(str(f)) } } }
+func linked(f) { spawn { let n = 0; while engine == none and n < 40 { sleep(0.25); n += 1 }; seek_(f) } }
 on quit { leaving = true; player.close(); app.live(none); if engine != none { engine.end() } }
 every 1 { tick_() }
 func hint_(s, sym = "check", bad = false) { remark = [text: t(s), at: now(), sym: sym, bad: bad] }
